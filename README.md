@@ -1,196 +1,158 @@
-# Cognizant Early Engagement
+# Excel worksheet section report
 
-## JUnitMockitoHandsOns
--[Electricity Bill](./Dashboard/JUnitMockitoHandsOns/Electricity%20Bill/ElectricityBill/src)
+## Combined transform and segregation entry point
 
--[Hands On - LMS Refactoring](./Dashboard/JUnitMockitoHandsOns/Hands%20On%20-%20LMS%20Refactoring/LMS/src/library)
+`excel\excel_document_parser.py` produces two separate artifacts from one workbook:
 
--[Parameterized](./Dashboard/JUnitMockitoHandsOns/Parameterized/RainbowJewellersParameterizedTest/src/com/cts)
+```powershell
+python .\excel\excel_document_parser.py .\input\intentai_poc_test.xlsx
+```
 
--[Product Login Test suite](./Dashboard/JUnitMockitoHandsOns/Product%20Login%20Test%20suite/ProductLogin/src)
+By default it writes the cue-preserving transformed workbook to
+`input/transformed_excel.json` and the derived findings to
+`output/output_json_excel.json`. Use `--transformed-output` and
+`--segregation-output` to choose other paths.
 
--[Testing Using Assertion](./Dashboard/JUnitMockitoHandsOns/Testing%20Using%20Assertion/AssertionTest/src)
+The transformed file retains sheet and cell references, literal values,
+formulas and available cached formula values, styles, merged ranges, tables,
+data validations, and sheet layout metadata. The separate findings file
+contains section bounding boxes, empty separator regions, `split_path`
+provenance, and rejected column split candidates; it does not duplicate cell
+payloads.
 
--[TestMockDB](./Dashboard/JUnitMockitoHandsOns/TestMockDB/TestMockDB/src/com/cts/bank)
+Segregation first splits at wholly empty rows, then checks for wholly empty
+columns within each scope. A column split is applied only when every resulting
+content section has at least one row containing two adjacent occupied columns.
+A populated merged range spanning at least two columns satisfies this rule.
+The findings `sections` array contains content sections (`empty: false`) and
+applied separator regions (`empty: true`). `split_path` records the axes used
+to reach each region. Styled blank cells are retained in the transformed file
+but do not count as populated for boundary detection.
 
--[Verify Call - JUnit using Mockito](./Dashboard/JUnitMockitoHandsOns/Verify%20Call%20-%20JUnit%20using%20Mockito/VerifyCall/src/com/cts)
-## SpringBootHandsOns
--[Age Calculator](./Dashboard/SpringBootHandsOns/Age%20Calculator/AgeCalculator)
+The parser uses openpyxl's standard mode and builds each sheet's output in
+sequence. Standard mode still loads workbook cells into memory when the file
+is opened.
 
--[BakingoCakeService](./Dashboard/SpringBootHandsOns/BakingoCakeService/BakingoCakeService)
+## Retrieve one section
 
--[Body Mass Index](./Dashboard/SpringBootHandsOns/Body%20Mass%20Index/BodyMassIndex)
+`excel\excel_data_helper.py` uses a segregation report to read a section's bounding
+box from the transformed workbook JSON. It returns the section's cells grouped
+by row and includes intersecting merged ranges. For example:
 
--[Front End-Internationalization](./Dashboard/SpringBootHandsOns/Front%20End-Internationalization/Internationalization)
+```powershell
+python .\excel\excel_data_helper.py .\output\output_json_excel.json --sheet "Client Signature" --section 2
+```
 
--[HolidayParty-Validations](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/SpringBootHandsOns/HolidayParty-Validations/HolidayParty_new)
+Use `--sheet-index` instead of `--sheet` to select by 1-based sheet index. Use
+`--transformed` to override the transformed JSON path, and `--output` to save
+the selected section instead of printing it. The helper validates the
+transformed JSON hash when the report includes one. It also accepts older
+segregation files that embed section cells directly.
 
--[ZeeZeeLogin](./Dashboard/SpringBootHandsOns/ZeeZeeLogin/LoginApp)
+The parser applies the formula-cache boundary rule and logs per-sheet
+statistics:
 
-## SpringCoreHandsOns
--[Autowiring](./Dashboard/SpringCoreHandsOns/Autowiring/Autowiring/src/main/java/com/spring/app)
+```powershell
+python .\excel\excel_document_parser.py .\input\intentai_poc_test.xlsx
+```
 
--[Billing Software Application](./Dashboard/SpringCoreHandsOns/Billing%20Software%20Application/ProductBillingApplication)
+It logs each sheet's bounds, row/column counts, populated cells, formulas,
+ambiguous formula caches, sections, empty regions, and rejected column splits
+to stderr. For a formula with a cached result, the cached result determines
+boundary occupancy. A missing cache is conservatively treated as occupied and
+listed in `boundary_ambiguous_formula_cells`; formula text remains in the
+transformed JSON. Set `--log-level WARNING` to suppress per-sheet INFO logs.
+Charts, images, text boxes, and other embedded objects are omitted from both
+the transformed cell data and boundary occupancy. A row or column containing
+only an embedded object is therefore treated as empty.
 
--[Constructor Injection](./Dashboard/SpringCoreHandsOns/Constructor%20Injection/constructorinjection)
+The legacy standalone parser versions are in `extra/`. They write `output.json`
+in the current directory by default. Use
+`--output <path>` to choose another filename. The JSON object has a `sheets`
+array. Each sheet includes its
+name, 1-based index, populated row and column counts, section count, and a list
+of sections. Each section includes its 1-based index, Excel-style bounding box,
+start/end row and column, and row/column counts.
 
--[CurrencyConverter-Collections](./Dashboard/SpringCoreHandsOns/CurrencyConverter-Collections/CurrencyConverter-XML)
+## Section detection
 
--[Customer-Address Inner Bean](./Dashboard/SpringCoreHandsOns/Customer-Address%20Inner%20Bean/CustomerInnerBean)
+The parsers apply the requested two stages:
 
--[Customer-Address-Scope](./Dashboard/SpringCoreHandsOns/Customer-Address-Scope/Scope-Customer)
+1. Split the worksheet at wholly empty rows into populated row bands.
+2. Within each band's bounding box, split at wholly empty rows and then wholly
+   empty columns. Repeat that row-then-column sequence inside each smaller
+   bounding box until no separator remains.
 
--[DBConfig-SetterBasedInjection](./Dashboard/SpringCoreHandsOns/DBConfig-SetterBasedInjection/DBConfig)
+Populated merged cells count across their entire merged range. Empty outer
+rows and columns are excluded from sheet dimensions; blank rows and columns
+between populated cells remain included in the dimensions.
 
--[EBanking](./Dashboard/SpringCoreHandsOns/EBanking/EBanking)
+## Set up a virtual environment
 
--[EZEE Transport](./Dashboard/SpringCoreHandsOns/EZEE%20Transport/EEZEETransport)
+### Windows PowerShell
 
--[EngineAnalysis](./Dashboard/SpringCoreHandsOns/EngineAnalysis/EngineAnalysis)
+```powershell
+py -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+pip install -r requirements.txt
+```
 
--[Passport Service](./Dashboard/SpringCoreHandsOns/Passport%20Service/PassportService)
+### macOS or Linux
 
--[SpringAopDemo](./Dashboard/SpringCoreHandsOns/SpringAopDemo/SpringAopDemo)
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade pip
+pip install -r requirements.txt
+```
 
+## Run either implementation
 
-## Java Programming Fundamentals and Soft Skills
+Openpyxl reader:
 
-### Code Challenge 
+```powershell
+python .\extra\excel_parser_openpyxl.py "C:\path\to\workbook.xlsx"
+```
 
-- [Code Challenge 1 - Java Programming - Classes , Objects and Members](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Java%20Programming%20Funcamentals%20and%20Soft%20Skills/Code%20Challange/Code%20Challenge%201%20-%20Java%20Programming%20-%20Classes%20%2C%20Objects%20and%20Members/ZeeZee%20Bank)
-- [Code Challenge 2 - Java Programming - Operators & Control flow statements](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Java%20Programming%20Funcamentals%20and%20Soft%20Skills/Code%20Challange/Code%20Challenge%202%20-%20Java%20Programming%20-%20Operators%20%26%20Control%20flow%20statements/Numerology%20number)
-- [Code Challenge 3 - Java Programming - Packages, Strings, static, final, and Coding Conventions, Input-Output](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Java%20Programming%20Funcamentals%20and%20Soft%20Skills/Code%20Challange/Code%20Challenge%203%20-%20Java%20Programming%20-%20Packages%2C%20Strings%2C%20static%2C%20final%2C%20and%20Coding%20Conventions%2C%20Input-Output/Substitution%20Cipher%20Technique)
-- [Code Challenge 4 - Java Programming - Inheritance & Polymorphism, Abstract Classes & Interfaces](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Java%20Programming%20Funcamentals%20and%20Soft%20Skills/Code%20Challange/Code%20Challenge%203%20-%20Java%20Programming%20-%20Packages%2C%20Strings%2C%20static%2C%20final%2C%20and%20Coding%20Conventions%2C%20Input-Output/Substitution%20Cipher%20Technique)
-- [Code Challenge 5 - Java Programming - Collections Framework and Generics](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Java%20Programming%20Funcamentals%20and%20Soft%20Skills/Code%20Challange/Code%20Challenge%205%20-%20Java%20Programming%20-%20Collections%20Framework%20and%20Generics/Batting%20Average)
-- [Code Challenge 6 - Java Programming - Nested Classes, enums, Multi-threading](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Java%20Programming%20Funcamentals%20and%20Soft%20Skills/Code%20Challange/Code%20Challenge%206%20-%20Java%20Programming%20-%20Nested%20Classes%2C%20enums%2C%20Multi-threading/Grade%20Calculation)
-- [Code Challenge 7 - Java Programming - Date & Time API, Database Implementation & JDBC API]()
-- [Code Challenge 8 - Java Programming - Lambdas & Streams](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Java%20Programming%20Funcamentals%20and%20Soft%20Skills/Code%20Challange/Code%20Challenge%208%20-%20Java%20Programming%20-%20Lambdas%20%26%20Streams/Check%20Number%20Type)
+Pandas/NumPy reader:
 
-### Java Programming Language
+```powershell
+python .\extra\excel_parser_pandas_numpy.py "C:\path\to\workbook.xlsx"
+```
 
-- [Auditing](./Dashboard/Java%20Programming%20Funcamentals%20and%20Soft%20Skills/Java%20Programming%20Language/Auditing)
+Optional output location:
 
-- [Bank Account Details](./Dashboard/Java%20Programming%20Funcamentals%20and%20Soft%20Skills/Java%20Programming%20Language/BankAccountDetails)
-- [Bill Generation](./Dashboard/Java%20Programming%20Funcamentals%20and%20Soft%20Skills/Java%20Programming%20Language/Bill%20Generator)
+```powershell
+python .\extra\excel_parser_openpyxl.py "C:\path\to\workbook.xlsx" --output "C:\reports\output.json"
+```
 
-- [Display Characters](./Dashboard/Java%20Programming%20Funcamentals%20and%20Soft%20Skills/Java%20Programming%20Language/Display%20Characters)
+Both support `.xlsx` and `.xlsm`. The pandas/NumPy version uses pandas and
+NumPy to read and identify populated cells. The openpyxl version reads cells
+directly. Both use shared sectioning and JSON formatting logic so the output
+schema and boundaries follow the same rules.
 
-- [Employee Promotion](./Dashboard/Java%20Programming%20Funcamentals%20and%20Soft%20Skills/Java%20Programming%20Language/Employee%20Promotion)
+## Cue-preserving LLM export and row segregation
 
-- [Fruit Basket Estimation](./Dashboard/Java%20Programming%20Funcamentals%20and%20Soft%20Skills/Java%20Programming%20Language/Fruit%20Basket%20Estimation)
-- [Fuel Consumption Calculator](./Dashboard/Java%20Programming%20Funcamentals%20and%20Soft%20Skills/Java%20Programming%20Language/Fuel%20Consumption%20Calculator)
-- [Find Season](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Java%20Programming%20Funcamentals%20and%20Soft%20Skills/Java%20Programming%20Language/Find%20Season)
+These legacy utilities do not modify or replace the active parser
+above. First export the workbook's cell references, values, formulas, cached
+formula values, formatting cues, merged ranges, tables, and hidden row/column
+metadata:
 
-- [Highest Placement](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Java%20Programming%20Funcamentals%20and%20Soft%20Skills/Java%20Programming%20Language/Highest%20Placement)
-- [Movie Ticket Calculation](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Java%20Programming%20Funcamentals%20and%20Soft%20Skills/Java%20Programming%20Language/Movie%20Ticket%20Calculation)
+```powershell
+python .\extra\excel_to_llm_json.py "C:\path\to\workbook.xlsx"
+```
 
-- [Lucky Number](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Java%20Programming%20Funcamentals%20and%20Soft%20Skills/Java%20Programming%20Language/Lucky%20Number)
-- [List of prime numbers](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Java%20Programming%20Funcamentals%20and%20Soft%20Skills/Java%20Programming%20Language/List%20of%20prime%20numbers)
-- [Number Palindrome](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Java%20Programming%20Funcamentals%20and%20Soft%20Skills/Java%20Programming%20Language/Number%20Palindrome)
-- [Increment Calculation](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Java%20Programming%20Funcamentals%20and%20Soft%20Skills/Java%20Programming%20Language/Increment%20Calculation)
-- [Factors of a Number](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Java%20Programming%20Funcamentals%20and%20Soft%20Skills/Java%20Programming%20Language/Factors%20of%20a%20Number)
-- [Highest Mark in Each Semester](./master/Dashboard/Java%20Programming%20Funcamentals%20and%20Soft%20Skills/Java%20Programming%20Language/Highest%20Marks%20in%20Each%20Semester)
-- [Least offer](./Dashboard/Java%20Programming%20Funcamentals%20and%20Soft%20Skills/Java%20Programming%20Language/Least%20Offer)
-- [Search a Course](./Dashboard/Java%20Programming%20Funcamentals%20and%20Soft%20Skills/Java%20Programming%20Language/Search%20a%20Course)
-- [Validate PAN](./Dashboard/Java%20Programming%20Funcamentals%20and%20Soft%20Skills/Java%20Programming%20Language/Validate%20PAN)
-- [Print unique characters](./Dashboard/Java%20Programming%20Funcamentals%20and%20Soft%20Skills/Java%20Programming%20Language/Print%20unique%20characters)
-- [Palindrome](./Dashboard/Java%20Programming%20Funcamentals%20and%20Soft%20Skills/Java%20Programming%20Language/Palindrome)
-- [Player Selection System](./Dashboard/Java%20Programming%20Funcamentals%20and%20Soft%20Skills/Java%20Programming%20Language/Player%20Selection%20System_JDBC)
-- [Cumulative sun in an Array](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Java%20Programming%20Funcamentals%20and%20Soft%20Skills/Java%20Programming%20Language/Cumulative%20sun%20in%20an%20array)
-- [Numerology](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Java%20Programming%20Funcamentals%20and%20Soft%20Skills/Java%20Programming%20Language/Numerology)
-- [InitCap](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Java%20Programming%20Funcamentals%20and%20Soft%20Skills/Java%20Programming%20Language/InitCap)
-- [Array Compatibility](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Java%20Programming%20Funcamentals%20and%20Soft%20Skills/Java%20Programming%20Language/Array%20Compatibility)
-- [Find and Replace](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Java%20Programming%20Funcamentals%20and%20Soft%20Skills/Java%20Programming%20Language/Find%20and%20Replace)
-- [Employee ID Validation](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Java%20Programming%20Funcamentals%20and%20Soft%20Skills/Java%20Programming%20Language/Employee%20ID%20Validation)
-- [Password Generation](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Java%20Programming%20Funcamentals%20and%20Soft%20Skills/Java%20Programming%20Language/Password%20Generation)
+This writes `llm_input.json` by default. Then split that transformed JSON at
+wholly empty rows, preserving the original sheet data and adding `row_sections`
+with each section's bounding box and cells:
 
+```powershell
+python .\extra\segregate_json_rows.py .\llm_input.json
+```
 
-### Applying Object Oriented Concepts in java
-
-- [DreamTek Company](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Java%20Programming%20Funcamentals%20and%20Soft%20Skills/Applying%20Object%20Oriented%20Concepts%20in%20java/DreamTek%20Company)
-- [Employee Salary Calculation](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Java%20Programming%20Funcamentals%20and%20Soft%20Skills/Applying%20Object%20Oriented%20Concepts%20in%20java/Employee%20Salary%20Calculation)
-- [Ticket Price Calculation - Static](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Java%20Programming%20Funcamentals%20and%20Soft%20Skills/Applying%20Object%20Oriented%20Concepts%20in%20java/Ticket%20Price%20Calculation%20-%20Static)
-- [Student Details - Constructor](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Java%20Programming%20Funcamentals%20and%20Soft%20Skills/Applying%20Object%20Oriented%20Concepts%20in%20java/Students%20Details%20-%20Constructor)
-- [Average and Grade Calculation](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Java%20Programming%20Funcamentals%20and%20Soft%20Skills/Applying%20Object%20Oriented%20Concepts%20in%20java/Average%20and%20Grade%20Calculation)
-- [Shape - Area Volume Calculation](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Java%20Programming%20Funcamentals%20and%20Soft%20Skills/Applying%20Object%20Oriented%20Concepts%20in%20java/Shape%20-%20Area%20Volume%20Calculator)
-- [Contact Details of Hosteller](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Java%20Programming%20Funcamentals%20and%20Soft%20Skills/Applying%20Object%20Oriented%20Concepts%20in%20java/Contact%20Details%20of%20Hosteller)
-- [Account Manipulation - Abstract class](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Java%20Programming%20Funcamentals%20and%20Soft%20Skills/Applying%20Object%20Oriented%20Concepts%20in%20java/Account%20Manipulation%20-%20Abstract%20Class)
-- [Vehicle-Loan-Insurace - Use Interface](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Java%20Programming%20Funcamentals%20and%20Soft%20Skills/Applying%20Object%20Oriented%20Concepts%20in%20java/Vehicle-Loan-Insurance%20-%20Use%20Interface)
-- [Employee Loan Eligibility - Polymorphism](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Java%20Programming%20Funcamentals%20and%20Soft%20Skills/Applying%20Object%20Oriented%20Concepts%20in%20java/Employee%20Loan%20Eligibility%20-%20Polymorphism)
-- [Array Manipulation - Use try with multi catch](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Java%20Programming%20Funcamentals%20and%20Soft%20Skills/Applying%20Object%20Oriented%20Concepts%20in%20java/Array%20Manipulation%20-%20Use%20try%20with%20multi%20catch)
-- [Divide two numbers - Use finally](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Java%20Programming%20Funcamentals%20and%20Soft%20Skills/Applying%20Object%20Oriented%20Concepts%20in%20java/Divider%20two%20number%20-%20Use%20finally)
-- [Register a Candidate - User defined Exception(with throw and throws)](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Java%20Programming%20Funcamentals%20and%20Soft%20Skills/Applying%20Object%20Oriented%20Concepts%20in%20java/Register%20a%20Candidate%20-%20User%20defined%20Exception(with%20throw%20and%20throws))
-
-### Advanded Java Concepts
-
-- [Insurace Bazaar](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Java%20Programming%20Funcamentals%20and%20Soft%20Skills/Collection%20Framework/Insurance%20Bazaar)
-- [Inner Class](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Java%20Programming%20Funcamentals%20and%20Soft%20Skills/Collection%20Framework/Inner%20Class)
-- [Book Manipulation](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Java%20Programming%20Funcamentals%20and%20Soft%20Skills/Collection%20Framework/Book%20Manipulation)
-- [Member Manipulation](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Java%20Programming%20Funcamentals%20and%20Soft%20Skills/Collection%20Framework/Member%20Manipulation)
-- [PhoneBook Manipulation](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Java%20Programming%20Funcamentals%20and%20Soft%20Skills/Collection%20Framework/PhoneBook%20Manipulation)
-- [Count of Each Words](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Java%20Programming%20Funcamentals%20and%20Soft%20Skills/Collection%20Framework/Count%20of%20Each%20Words)
-- [Visitors Details](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Java%20Programming%20Funcamentals%20and%20Soft%20Skills/Collection%20Framework/Visitors%20Details)
-- [Retrieving Data from file](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Java%20Programming%20Funcamentals%20and%20Soft%20Skills/Collection%20Framework/Retriving%20Data%20from%20file)
-- [Presist Employee](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Java%20Programming%20Funcamentals%20and%20Soft%20Skills/Collection%20Framework/Persist%20Employee)
-
-### Collection Framework
-
-- [Add Flight using JDBC](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Java%20Programming%20Funcamentals%20and%20Soft%20Skills/Advanced%20Java%20Concepts/Add%20Flight%20using%20JDBC)
-- [Mall Parking System](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Java%20Programming%20Funcamentals%20and%20Soft%20Skills/Advanced%20Java%20Concepts/Mall%20Parking%20System)
-- [Validate Name](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Java%20Programming%20Funcamentals%20and%20Soft%20Skills/Advanced%20Java%20Concepts/Validate%20Name)
-
-## Software Fundamentals and Soft Skills
-
-### Database Management
-
-#### Code Challenge
-
-- [Code Challenge 1 - RDBMS Select Statements](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Database%20Management/Code%20Challenge/Code%20Challenge%201%20-%20RDBMS%20Select%20Statements/Patient%20Appointment%20Details%20based%20on%20reason)
-- [Code Challenge 2 - RDBMS DDL & DML](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Database%20Management/Code%20Challenge/Code%20Challenge%202%20-%20RDBMS%20DDL%20%26%20DML)
-- [Code Challenge 3 - Functions & SubQueries](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Database%20Management/Code%20Challenge/Code%20Challenge%203%20-%20Functions%20%26%20SubQueries/Patient%20Appointment%20details%20Based%20On%20Month)
-- [Code Challenge 4 - Function-Scalar & Aggregate](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Database%20Management/Code%20Challenge/Code%20Challenge%204%20-%20Function-Scalar%20%26%20Aggregate/Minimum%20%26%20Maximum%20Discount%20Amount)
-
-#### Hands-On
-
-##### SQL Basics with DML and DDL Statements
-
-- [Insert Records - Department](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Database%20Management/Hands-On/SQL%20Basics%20with%20DML%20and%20DDL%20Statements/Insert%20Records%20-%20Department)
-- [Department name based on block number](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Database%20Management/Hands-On/SQL%20Basics%20with%20DML%20and%20DDL%20Statements/Department%20name%20based%20on%20block%20number)
-- [Student and their Department Based on City](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Database%20Management/Hands-On/SQL%20Basics%20with%20DML%20and%20DDL%20Statements/Student%20and%20their%20Department%20Based%20on%20City)
-- [Car rental system - Create Table](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Database%20Management/Hands-On/SQL%20Basics%20with%20DML%20and%20DDL%20Statements/Car%20rental%20system%20-%20Create%20Table)
-- [Car rental system - add new column](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Database%20Management/Hands-On/SQL%20Basics%20with%20DML%20and%20DDL%20Statements/Car%20rental%20system%20-%20add%20new%20column)
-- [car rental system - Insert values](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Database%20Management/Hands-On/SQL%20Basics%20with%20DML%20and%20DDL%20Statements/car%20rental%20system%20-%20Insert%20values)
-- [Hunger eats - change datatype](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Database%20Management/Hands-On/SQL%20Basics%20with%20DML%20and%20DDL%20Statements/Hunger%20eats%20-%20change%20datatype)
-- [Hunger eats - update table](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Database%20Management/Hands-On/SQL%20Basics%20with%20DML%20and%20DDL%20Statements/Hunger%20eats%20-%20update%20table)
-- [Hunger eats - Change the field name](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Database%20Management/Hands-On/SQL%20Basics%20with%20DML%20and%20DDL%20Statements/Hunger%20eats%20-%20Change%20the%20field%20name)
-- [Delivery Partner details based on rating](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Database%20Management/Hands-On/SQL%20Basics%20with%20DML%20and%20DDL%20Statements/Delivery%20Partner%20details%20based%20on%20rating)
-- [Car details based on type and name](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Database%20Management/Hands-On/SQL%20Basics%20with%20DML%20and%20DDL%20Statements/Car%20details%20based%20on%20type%20and%20name)
-- [Customers having gmail id](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Database%20Management/Hands-On/SQL%20Basics%20with%20DML%20and%20DDL%20Statements/Customers%20having%20gmail%20id)
-- [Car & owner details based on car type](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Database%20Management/Hands-On/SQL%20Basics%20with%20DML%20and%20DDL%20Statements/Car%20%26%20owner%20details%20based%20on%20car%20type)
-
-##### Querying Database - Operators, Aggregate, String, Date Functions
-
-- [Concatenating Details](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Database%20Management/Hands-On/Querying%20Database%20-%20Operators%2C%20%20Aggregate%2C%20String%2C%20Date%20Functions/Concatenating%20Details)
-- [Hotels that took order based on month](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Database%20Management/Hands-On/Querying%20Database%20-%20Operators%2C%20%20Aggregate%2C%20String%2C%20Date%20Functions/Hotels%20that%20took%20order%20based%20on%20month)
-- [Rental details based on date](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Database%20Management/Hands-On/SQL%20Basics%20with%20DML%20and%20DDL%20Statements/Rental%20details%20based%20on%20date)
-- [Customer contact details](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Database%20Management/Hands-On/Querying%20Database%20-%20Operators%2C%20%20Aggregate%2C%20String%2C%20Date%20Functions/Customer%20contact%20details)
-- [No of time rented by each car](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Database%20Management/Hands-On/SQL%20Basics%20with%20DML%20and%20DDL%20Statements/No%20of%20time%20rented%20by%20each%20car)
-- [Review of delivery partner based on rating](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Database%20Management/Hands-On/SQL%20Basics%20with%20DML%20and%20DDL%20Statements/Review%20of%20delivery%20partner%20based%20on%20rating)
-- [Total sale daywise](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Database%20Management/Hands-On/SQL%20Basics%20with%20DML%20and%20DDL%20Statements/Total%20sale%20daywise)
-- [Hotels not taken orders in a specific month](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Database%20Management/Hands-On/Querying%20Database%20-%20Operators%2C%20%20Aggregate%2C%20String%2C%20Date%20Functions/Hotels%20not%20taken%20orders%20in%20a%20specific%20month)
-- [Hotels that took order more than five times](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Database%20Management/Hands-On/Querying%20Database%20-%20Operators%2C%20%20Aggregate%2C%20String%2C%20Date%20Functions/Hotels%20that%20took%20order%20more%20than%20five%20times)
-- [Credential details](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Database%20Management/Hands-On/Querying%20Database%20-%20Operators%2C%20%20Aggregate%2C%20String%2C%20Date%20Functions/Credential%20details)
-- [Maruthi car owner details](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Database%20Management/Hands-On/Querying%20Database%20-%20Operators%2C%20%20Aggregate%2C%20String%2C%20Date%20Functions/Maruthi%20car%20owner%20detailss)
-- [Cars not taken for rent](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Database%20Management/Hands-On/Querying%20Database%20-%20Operators%2C%20%20Aggregate%2C%20String%2C%20Date%20Functions/Cars%20not%20taken%20for%20rent)
-- [Hotel_info](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Database%20Management/Hands-On/Querying%20Database%20-%20Operators%2C%20%20Aggregate%2C%20String%2C%20Date%20Functions/Hotel_info)
-- [Customer mail details](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Database%20Management/Hands-On/Querying%20Database%20-%20Operators%2C%20%20Aggregate%2C%20String%2C%20Date%20Functions/Customer%20mail%20details)
-- [Order details](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Database%20Management/Hands-On/Querying%20Database%20-%20Operators%2C%20%20Aggregate%2C%20String%2C%20Date%20Functions/Order%20details)
-
-## User Interface Design and Soft Skills
-
-### HTML5, CSS3
-
-- [Simple CALCULATOR](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Use%20Interface%20Design%20and%20Soft%20Skills/HTML5%2C%20CSS3/Simple%20CALCULATOR)
-- [ACTB Connection Portal](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Use%20Interface%20Design%20and%20Soft%20Skills/HTML5%2C%20CSS3/ACTB%20Connection%20Portal)
-- [Consignment Booking - New](https://github.com/cybernobie/Cognizant_Early_Engagement/blob/master/Dashboard/Use%20Interface%20Design%20and%20Soft%20Skills/HTML5%2C%20CSS3/Consignment%20Booking%20-%20New/Consignment.html)
-- [Address Book - New](https://github.com/cybernobie/Cognizant_Early_Engagement/tree/master/Dashboard/Use%20Interface%20Design%20and%20Soft%20Skills/HTML5%2C%20CSS3/Address%20Book%20-%20New)
+This writes `llm_input_sections.json` by default. Styled blank cells remain in
+the JSON as formatting cues, but they do not make a row populated. Formula
+cells count as populated even when a cached result is unavailable. A populated
+merged-cell anchor makes its entire merged range count as populated for row
+segregation.
